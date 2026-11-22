@@ -1,0 +1,57 @@
+name: Google indexing
+
+on:
+  schedule:
+    - cron: "0 7 * * *"   # щодня 07:00 UTC, далі gate відсіює зайві дні
+  workflow_dispatch:       # ручний запуск
+
+env:
+  START_DATE: "2026-11-24"                      # день 0 — змініть на день після пушу
+  SITEMAP_URL: "https://shchilno.pp.ua/sitemap.xml"
+  URL_FILTER: ""                                # напр. "/product/", щоб слати лише товари
+
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Gate (кожні 3 дні, 2 тижні)
+        id: gate
+        run: |
+          start=$(date -u -d "$START_DATE" +%s)
+          now=$(date -u -d "$(date -u +%F)" +%s)
+          diff=$(( (now - start) / 86400 ))
+          echo "Day offset: $diff"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || \
+             { [ "$diff" -ge 0 ] && [ "$diff" -le 14 ] && [ $((diff % 3)) -eq 0 ]; }; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'true'
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install deps
+        if: steps.gate.outputs.run == 'true'
+        run: pip install -r requirements.txt
+
+      - name: Run indexing
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GSC_SA_KEY: ${{ secrets.GSC_SA_KEY }}
+        run: |
+          printf '%s' "$GSC_SA_KEY" > key.json
+          python indexing.py
+
+      - name: Save logs
+        if: always() && steps.gate.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: indexing-logs-${{ github.run_id }}
+          path: logs.csv
+          if-no-files-found: ignore

@@ -1,12 +1,3 @@
-# Google Service Account credentials
-*.json
-!package.json
-!tsconfig.json
-
-# Runtime logs and temp files
+key.json
 logs.csv
-not_send_urls.txt
 __pycache__/
-*.py[cod]
-.venv/
-venv/
