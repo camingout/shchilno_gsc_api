@@ -72,6 +72,9 @@ def main():
                 except Exception:
                     row += ["API response parse error", r.text[:200]]
             writer.writerow(row)
+            if r.status_code == 429:
+                print("Квота вичерпана, зупиняюсь")
+                break
 
     print(f"Надіслано {len(urls)} URL, помилок: {failed}. Деталі в logs.csv")
     if failed:
