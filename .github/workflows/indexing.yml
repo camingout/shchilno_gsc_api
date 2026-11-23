@@ -5,6 +5,9 @@ on:
     - cron: "0 7 * * *"   # щодня 07:00 UTC, далі gate відсіює зайві дні
   workflow_dispatch:       # ручний запуск
 
+permissions:
+  contents: write
+
 env:
   START_DATE: "2026-11-24"                      # день 0 — змініть на день після пушу
   SITEMAP_URL: "https://shchilno.pp.ua/sitemap.xml"
@@ -55,3 +58,14 @@ jobs:
           name: indexing-logs-${{ github.run_id }}
           path: logs.csv
           if-no-files-found: ignore
+
+      - name: Commit sent_urls.txt
+        if: always() && steps.gate.outputs.run == 'true'
+        run: |
+          if [ -f sent_urls.txt ] && [ -n "$(git status --porcelain sent_urls.txt)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add sent_urls.txt
+            git commit -m "Update sent_urls.txt"
+            git push
+          fi

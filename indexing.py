@@ -13,6 +13,7 @@ SITEMAP_URL = os.environ.get("SITEMAP_URL", "https://shchilno.pp.ua/sitemap.xml"
 URL_FILTER = os.environ.get("URL_FILTER", "")  # напр. "/product/" — лише ці сторінки
 DAILY_QUOTA = int(os.environ.get("DAILY_QUOTA", "200"))
 METHOD = os.environ.get("METHOD", "URL_UPDATED")
+SENT_FILE = "sent_urls.txt"  # URL, на які API вже відповів 200
 ENDPOINT = "https://indexing.googleapis.com/v3/urlNotifications:publish"
 SCOPES = ["https://www.googleapis.com/auth/indexing"]
 
@@ -43,13 +44,23 @@ def collect_urls(sitemap_url, seen=None):
     return locs
 
 
+def load_sent():
+    if not os.path.exists(SENT_FILE):
+        return set()
+    with open(SENT_FILE, encoding="utf-8") as f:
+        return {line.strip() for line in f if line.strip()}
+
+
 def main():
+    sent = load_sent()
     urls = collect_urls(SITEMAP_URL)
     urls = [u for u in urls if u.startswith("http") and URL_FILTER in u]
     urls = list(dict.fromkeys(urls))
-    print(f"У sitemap знайдено {len(urls)} URL")
+    print(f"У sitemap знайдено {len(urls)} URL, вже надіслано раніше: {len(sent)}")
+    urls = [u for u in urls if u not in sent]
     if not urls:
-        sys.exit("Немає URL для надсилання")
+        print("Усі URL вже надіслані, нічого робити")
+        return
     if len(urls) > DAILY_QUOTA:
         print(f"Квота {DAILY_QUOTA}/день, беру перші {DAILY_QUOTA}")
         urls = urls[:DAILY_QUOTA]
@@ -72,6 +83,12 @@ def main():
                 except Exception:
                     row += ["API response parse error", r.text[:200]]
             writer.writerow(row)
+            if r.status_code == 200:
+                with open(SENT_FILE, "a", encoding="utf-8") as sf:
+                    sf.write(url + "\n")
+            elif r.status_code == 429:
+                print("Квота вичерпана, зупиняюсь")
+                break
 
     print(f"Надіслано {len(urls)} URL, помилок: {failed}. Деталі в logs.csv")
     if failed:
