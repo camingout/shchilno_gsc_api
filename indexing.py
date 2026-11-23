@@ -83,10 +83,14 @@ def main():
                 except Exception:
                     row += ["API response parse error", r.text[:200]]
             writer.writerow(row)
+<<<<<<< HEAD
             if r.status_code == 200:
                 with open(SENT_FILE, "a", encoding="utf-8") as sf:
                     sf.write(url + "\n")
             elif r.status_code == 429:
+=======
+            if r.status_code == 429:
+>>>>>>> 5c3576eaf49bd1d30353c5786548d75bdb6d8e44
                 print("Квота вичерпана, зупиняюсь")
                 break
 
