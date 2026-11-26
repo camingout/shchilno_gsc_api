@@ -35,7 +35,7 @@ def main():
         w.writerow(["URL", "VERDICT", "COVERAGE_STATE", "LAST_CRAWL", "GOOGLE_CANONICAL"])
         for url in urls:
             r = session.post(ENDPOINT, json={"inspectionUrl": url, "siteUrl": GSC_PROPERTY})
-                        if r.status_code != 200:
+            if r.status_code != 200:
                 errors += 1
                 msg = r.text[:200].replace("\n", " ")
                 if errors == 1:
