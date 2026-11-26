@@ -1,0 +1,54 @@
+name: Check index status
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"   # щопонеділка 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  SITEMAP_URL: "https://shchilno.pp.ua/sitemap.xml"
+  URL_FILTER: ""
+  GSC_PROPERTY: "https://shchilno.pp.ua/"   # або "sc-domain:shchilno.pp.ua"
+  AUTO_ADD: "true"                          # "false" — лише звіт, без запису в sent_urls.txt
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Check index
+        env:
+          GSC_SA_KEY: ${{ secrets.GSC_SA_KEY }}
+        run: |
+          printf '%s' "$GSC_SA_KEY" > key.json
+          python check_index.py
+
+      - name: Save report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: index-report-${{ github.run_id }}
+          path: index_report.csv
+          if-no-files-found: ignore
+
+      - name: Commit sent_urls.txt
+        if: env.AUTO_ADD == 'true'
+        run: |
+          if [ -f sent_urls.txt ] && [ -n "$(git status --porcelain sent_urls.txt)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add sent_urls.txt
+            git commit -m "Update sent_urls.txt (indexed URLs)"
+            git push
+          fi
