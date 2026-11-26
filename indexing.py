@@ -46,8 +46,16 @@ def main():
                 except Exception:
                     row += ["API response parse error", r.text[:200]]
             writer.writerow(row)
+<<<<<<< HEAD
             if r.status_code == 429:
                 print("Квота вичерпана (429), зупиняюсь")
+=======
+            if r.status_code == 200:
+                with open(SENT_FILE, "a", encoding="utf-8") as sf:
+                    sf.write(url + "\n")
+            elif r.status_code == 429:
+                print("Квота вичерпана, зупиняюсь")
+>>>>>>> f19878ff1c0504da243724b552a682f35b3bef32
                 break
 
     print(f"Успішно надіслано {ok} з {len(urls)}, помилок: {failed}. Деталі в logs.csv")
