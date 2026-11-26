@@ -35,10 +35,11 @@ def main():
         w.writerow(["URL", "VERDICT", "COVERAGE_STATE", "LAST_CRAWL", "GOOGLE_CANONICAL"])
         for url in urls:
             r = session.post(ENDPOINT, json={"inspectionUrl": url, "siteUrl": GSC_PROPERTY})
-            if r.status_code != 200:
+                        if r.status_code != 200:
                 errors += 1
                 msg = r.text[:200].replace("\n", " ")
-                w.writerow([url, f"ERROR {r.status_code}", msg, "", ""])
+                if errors == 1:
+                    print(f"Перша помилка: {r.status_code} {r.text[:500]}")
                 if r.status_code == 429:
                     print("Квота URL Inspection вичерпана, зупиняюсь")
                     break
