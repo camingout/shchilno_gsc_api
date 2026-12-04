@@ -8,12 +8,12 @@ import time
 from google.auth.transport.requests import AuthorizedSession
 from google.oauth2 import service_account
 
-from common import SENT_FILE, load_sent, sitemap_urls
+from common import SENT_FILE, SITE_HOST, load_sent, sitemap_urls
 
 KEY_FILE = os.environ.get("KEY_FILE", "key.json")
 # Точно так, як property називається в Search Console:
 # "https://shchilno.pp.ua/" (URL-prefix) або "sc-domain:shchilno.pp.ua" (Domain)
-GSC_PROPERTY = os.environ.get("GSC_PROPERTY", "https://shchilno.pp.ua/")
+GSC_PROPERTY = os.environ.get("GSC_PROPERTY") or f"https://{SITE_HOST}/"
 AUTO_ADD = os.environ.get("AUTO_ADD", "true").lower() == "true"
 ENDPOINT = "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect"
 SCOPES = ["https://www.googleapis.com/auth/webmasters.readonly"]
@@ -22,7 +22,7 @@ SCOPES = ["https://www.googleapis.com/auth/webmasters.readonly"]
 def main():
     known = load_sent()
     urls = [u for u in sitemap_urls() if u not in known]
-    print(f"До перевірки: {len(urls)} URL (вже в sent_urls.txt: {len(known)})")
+    print(f"До перевірки: {len(urls)} URL (вже у {SENT_FILE}: {len(known)})")
     if not urls:
         return
 
@@ -38,8 +38,7 @@ def main():
             if r.status_code != 200:
                 errors += 1
                 msg = r.text[:200].replace("\n", " ")
-                if errors == 1:
-                    print(f"Перша помилка: {r.status_code} {r.text[:500]}")
+                w.writerow([url, f"ERROR {r.status_code}", msg, "", ""])
                 if r.status_code == 429:
                     print("Квота URL Inspection вичерпана, зупиняюсь")
                     break
@@ -54,6 +53,7 @@ def main():
 
     print(f"В індексі: {indexed.__len__()} з {len(urls)}, помилок: {errors}. Звіт: index_report.csv")
     if AUTO_ADD and indexed:
+        os.makedirs(os.path.dirname(SENT_FILE) or ".", exist_ok=True)
         with open(SENT_FILE, "a", encoding="utf-8") as sf:
             for u in indexed:
                 sf.write(u + "\n")

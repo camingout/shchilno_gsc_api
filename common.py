@@ -1,12 +1,15 @@
 import gzip
 import os
 import xml.etree.ElementTree as ET
+from urllib.parse import urlparse
 
 import requests
 
 SITEMAP_URL = os.environ.get("SITEMAP_URL", "https://shchilno.pp.ua/sitemap.xml")
 URL_FILTER = os.environ.get("URL_FILTER", "")  # напр. "/product/"
-SENT_FILE = "sent_urls.txt"  # URL, які вже в індексі (вручну або через check_index.py)
+SITE_HOST = urlparse(SITEMAP_URL).netloc
+# Файл із проіндексованими URL — окремий для кожного сайту: indexed/<домен>.txt
+SENT_FILE = os.environ.get("INDEXED_FILE") or f"indexed/{SITE_HOST}.txt"
 
 
 def fetch_xml(url):

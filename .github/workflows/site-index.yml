@@ -1,0 +1,106 @@
+name: Site indexing
+
+on:
+  workflow_dispatch:
+    inputs:
+      sitemap_url:
+        description: "URL sitemap.xml сайту"
+        default: "https://shchilno.pp.ua/sitemap.xml"
+      gsc_property:
+        description: "Ресурс у Search Console (https://домен/ або sc-domain:домен). Порожньо = https://<домен із sitemap>/"
+        default: ""
+      url_filter:
+        description: "Фільтр URL, напр. /product/ (порожньо = усі)"
+        default: ""
+      action:
+        description: "Що робити"
+        type: choice
+        default: both
+        options:
+          - both    # перевірити індексацію, потім надіслати решту
+          - check   # лише перевірити індексацію
+          - index   # лише надіслати на індексацію
+  schedule:
+    - cron: "0 7 * * *"   # щодня; для розкладу діє gate нижче
+
+permissions:
+  contents: write
+
+concurrency:
+  group: site-index
+  cancel-in-progress: false
+
+env:
+  SITEMAP_URL: ${{ inputs.sitemap_url || 'https://shchilno.pp.ua/sitemap.xml' }}
+  GSC_PROPERTY: ${{ inputs.gsc_property || '' }}
+  URL_FILTER: ${{ inputs.url_filter || '' }}
+  ACTION: ${{ inputs.action || 'both' }}
+  START_DATE: "2026-11-24"   # лише для розкладу: день 0, далі кожні 3 дні, 2 тижні
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Gate (для розкладу — кожні 3 дні, 2 тижні)
+        id: gate
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          start=$(date -u -d "$START_DATE" +%s)
+          now=$(date -u -d "$(date -u +%F)" +%s)
+          diff=$(( (now - start) / 86400 ))
+          echo "Day offset: $diff"
+          if [ "$diff" -ge 0 ] && [ "$diff" -le 14 ] && [ $((diff % 3)) -eq 0 ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'true'
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install deps
+        if: steps.gate.outputs.run == 'true'
+        run: pip install -r requirements.txt
+
+      - name: Write key
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GSC_SA_KEY: ${{ secrets.GSC_SA_KEY }}
+        run: printf '%s' "$GSC_SA_KEY" > key.json
+
+      - name: Check index status
+        if: steps.gate.outputs.run == 'true' && (env.ACTION == 'both' || env.ACTION == 'check')
+        run: python check_index.py
+
+      - name: Send to indexing
+        if: steps.gate.outputs.run == 'true' && (env.ACTION == 'both' || env.ACTION == 'index')
+        run: python indexing.py
+
+      - name: Save reports
+        if: always() && steps.gate.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-${{ github.run_id }}
+          path: |
+            index_report.csv
+            logs.csv
+          if-no-files-found: ignore
+
+      - name: Commit indexed list
+        if: always() && steps.gate.outputs.run == 'true'
+        run: |
+          if [ -n "$(git status --porcelain indexed/)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add indexed/
+            git commit -m "Update indexed URLs list"
+            git pull --rebase
+            git push
+          fi
